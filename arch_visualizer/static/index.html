@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🏗️ Arch Visualizer - 项目架构可视化</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0a0e1a;color:#e0e6ed;min-height:100vh}
+.header{text-align:center;padding:20px;background:linear-gradient(135deg,#1a1f35,#0d1225);border-bottom:1px solid #2a3050}
+.header h1{font-size:1.8em;color:#00d4ff;margin-bottom:6px}
+.header p{color:#8892a6;font-size:.9em}
+
+/* 输入区 */
+.input-section{max-width:800px;margin:24px auto;padding:0 20px}
+.input-card{background:#111827;border:1px solid #2a3050;border-radius:14px;padding:24px}
+.input-row{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.input-row input{flex:1;min-width:200px;padding:12px 16px;background:#0d1117;border:1px solid #374151;border-radius:10px;color:#e0e6ed;font-size:.9em;outline:none;transition:border-color .2s}
+.input-row input:focus{border-color:#3b82f6}
+.input-row select{padding:12px 14px;background:#0d1117;border:1px solid #374151;border-radius:10px;color:#e0e6ed;font-size:.85em;cursor:pointer}
+.btn-analyze{padding:12px 28px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;border:none;border-radius:10px;font-size:.9em;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-analyze:hover{transform:scale(1.03);box-shadow:0 4px 20px rgba(59,130,246,.3)}
+.btn-analyze:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.input-hint{color:#6b7280;font-size:.78em;margin-top:6px}
+
+/* 进度区 */
+.progress-section{max-width:800px;margin:0 auto;padding:0 20px;display:none}
+.progress-card{background:#111827;border:1px solid #2a3050;border-radius:14px;padding:20px}
+.progress-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.progress-title{color:#00d4ff;font-size:.9em;font-weight:600}
+.progress-percent{color:#10b981;font-size:.85em;font-weight:700}
+.progress-track{height:6px;background:#1f2937;border-radius:3px;overflow:hidden;margin-bottom:12px}
+.progress-fill{height:100%;background:linear-gradient(90deg,#3b82f6,#10b981);border-radius:3px;transition:width .5s ease;width:0%}
+.progress-log{max-height:120px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:.75em;color:#9ca3af;line-height:1.7}
+.progress-log .log-item{padding:2px 0;border-bottom:1px solid #1f293720}
+.progress-log .log-item::before{content:'›';color:#3b82f6;margin-right:6px}
+
+/* 错误提示 */
+.error-msg{background:#7f1d1d20;border:1px solid #dc2626;border-radius:10px;padding:14px;color:#fca5a5;font-size:.85em;margin-top:14px;display:none}
+
+/* 可视化区 */
+.viz-section{max-width:1260px;margin:20px auto;padding:0 14px;display:none}
+.viz-controls{display:flex;justify-content:center;gap:10px;padding:14px;background:#111827;border:1px solid #2a3050;border-radius:14px 14px 0 0;flex-wrap:wrap;align-items:center}
+.viz-controls button,.viz-controls select{padding:8px 16px;border:none;border-radius:8px;font-size:.83em;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-start{background:#10b981;color:#fff}.btn-start:hover{background:#059669}.btn-start.running{background:#f59e0b}
+.btn-step{background:#3b82f6;color:#fff}.btn-step:hover{background:#2563eb}
+.btn-reset{background:#ef4444;color:#fff}.btn-reset:hover{background:#dc2626}
+.btn-speed{background:#6366f1;color:#fff}.btn-speed:hover{background:#4f46e5}
+.scenario-select{background:#1f2937;color:#e0e6ed;border:1px solid #374151;border-radius:8px;padding:8px 12px;font-size:.83em;min-width:180px}
+.viz-body{display:flex;gap:14px;background:#0d1117;border:1px solid #2a3050;border-top:none;border-radius:0 0 14px 14px;padding:14px}
+.viz-diagram{flex:1;min-width:0}
+.viz-sidebar{width:340px;flex-shrink:0}
+@media(max-width:960px){.viz-body{flex-direction:column}.viz-sidebar{width:100%}}
+.step-info{background:#111827;border:1px solid #2a3050;border-radius:12px;padding:14px;position:sticky;top:14px}
+.step-info h3{color:#00d4ff;font-size:.9em;margin-bottom:7px}
+.step-info p{color:#a5b4c8;font-size:.82em;line-height:1.55;white-space:pre-wrap}
+.step-counter{text-align:center;margin-bottom:6px;color:#6b7280;font-size:.8em}
+.data-display{margin-top:9px;background:#0d1117;border-radius:8px;padding:9px 11px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:.72em;color:#7ee787;white-space:pre-wrap;max-height:200px;overflow-y:auto;line-height:1.45}
+
+/* SVG 样式 */
+svg.diagram-svg{width:100%;display:block}
+.node rect{rx:10;ry:10;stroke-width:2;transition:all .4s;cursor:pointer}
+.node text{font-size:10.5px;fill:#c9d1d9;pointer-events:none}
+.node .icon{font-size:15px}
+.node .label{font-weight:700;font-size:11px;fill:#f0f4f8}
+.node .status-text{font-size:9px;fill:#6b7280}
+.node.active rect{filter:drop-shadow(0 0 12px var(--c));stroke-width:2.5}
+.node.active .status-text{fill:#34d399}
+.node.completed rect{opacity:.55}
+.edge{stroke:#1e2b45;stroke-width:1.6;fill:none;stroke-dasharray:5 4}
+.edge.active{stroke:#00d4ff;stroke-width:2;filter:drop-shadow(0 0 4px rgba(0,212,255,.5));animation:dash .8s linear infinite}
+.edge.active.response{stroke:#10b981;filter:drop-shadow(0 0 4px rgba(16,185,129,.5))}
+.edge.active.tool{stroke:#f59e0b;filter:drop-shadow(0 0 4px rgba(245,158,11,.5))}
+.edge.active.event{stroke:#a78bfa;filter:drop-shadow(0 0 4px rgba(167,139,250,.5))}
+@keyframes dash{to{stroke-dashoffset:-18}}
+
+.legend{display:flex;gap:14px;justify-content:center;margin-top:8px;font-size:.73em;color:#6b7280;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+/* 模块弹窗 */
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:100;display:none;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+.modal-overlay.show{display:flex}
+.modal{background:#1a2035;border:1px solid #2a3565;border-radius:14px;padding:20px;max-width:520px;width:90%;max-height:80vh;overflow-y:auto}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.modal-header h3{color:#00d4ff;font-size:1em}
+.modal-close{background:none;border:none;color:#6b7280;font-size:1.4em;cursor:pointer;padding:4px 8px;border-radius:6px}
+.modal-close:hover{background:#2a3050;color:#e0e6ed}
+.modal-desc{color:#a5b4c8;font-size:.82em;line-height:1.5;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #2a3050}
+.file-list{list-style:none}
+.file-list li{margin-bottom:6px}
+.file-list a{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#111827;border:1px solid #1f2937;border-radius:8px;color:#7ee787;font-family:'JetBrains Mono',monospace;font-size:.78em;text-decoration:none;transition:all .2s}
+.file-list a:hover{background:#1e293b;border-color:#3b82f6;color:#93c5fd;transform:translateX(3px)}
+</style>
+</head>
+<body>
+<div class="header">
+<h1>🏗️ Arch Visualizer</h1>
+<p>输入任意项目路径，自动生成交互式架构可视化动画</p>
+</div>
+
+<!-- 输入区 -->
+<div class="input-section" id="inputSection">
+<div class="input-card">
+<div class="input-row">
+<input type="text" id="projectPath" placeholder="项目路径，如：~/my-project 或 /Users/xxx/project" />
+<select id="providerSelect">
+<option value="">自动检测 Provider</option>
+<option value="openai">OpenAI (兼容接口)</option>
+<option value="anthropic">Anthropic</option>
+</select>
+<button class="btn-analyze" id="btnAnalyze" onclick="startAnalysis()">🔍 开始分析</button>
+</div>
+<div class="input-row">
+<input type="text" id="baseUrlInput" placeholder="(可选) API 端点，如：https://api.deepseek.com/v1" />
+<input type="text" id="modelInput" placeholder="(可选) 模型名称" style="max-width:200px" />
+</div>
+<div class="input-row">
+<input type="password" id="apiKeyInput" placeholder="API Key（sk-xxx）" style="flex:1" />
+</div>
+<div class="input-hint">💡 支持 OpenAI 兼容协议（DeepSeek、通义千问、Moonshot 等）和 Anthropic。API Key 仅在本地使用，不会上传。</div>
+</div>
+<div class="error-msg" id="errorMsg"></div>
+</div>
+
+<!-- 进度区 -->
+<div class="progress-section" id="progressSection">
+<div class="progress-card">
+<div class="progress-header">
+<span class="progress-title" id="progressTitle">准备中...</span>
+<span class="progress-percent" id="progressPercent">0%</span>
+</div>
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+<div class="progress-log" id="progressLog"></div>
+</div>
+</div>
+
+<!-- 可视化区 -->
+<div class="viz-section" id="vizSection">
+<div class="viz-controls">
+<select class="scenario-select" id="scenarioSelect" onchange="switchScenario()"></select>
+<button class="btn-start" id="btnStart" onclick="toggleRun()">▶ 启动</button>
+<button class="btn-step" onclick="stepForward()">⏭ 下一步</button>
+<button class="btn-reset" onclick="resetAnim()">↺ 重置</button>
+<button class="btn-speed" id="btnSpeed" onclick="cycleSpeed()">⚡ 正常</button>
+</div>
+<div class="legend">
+<span><span class="dot" style="background:#00d4ff"></span> 数据流入</span>
+<span><span class="dot" style="background:#f59e0b"></span> 工具/插件调用</span>
+<span><span class="dot" style="background:#10b981"></span> 响应回流</span>
+<span><span class="dot" style="background:#a78bfa"></span> 事件/异步</span>
+</div>
+<div class="viz-body">
+<div class="viz-diagram"><svg class="diagram-svg" id="svg"></svg></div>
+<div class="viz-sidebar">
+<div class="step-counter" id="stepCounter">点击「启动」开始动画...</div>
+<div class="step-info" id="stepInfo">
+<h3>📋 就绪</h3>
+<p>选择场景后点击启动，观察数据在模块间的流动过程。</p>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 模块弹窗 -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+<div class="modal" onclick="event.stopPropagation()">
+<div class="modal-header"><h3 id="modalTitle">模块详情</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+<div class="modal-desc" id="modalDesc"></div>
+<ul class="file-list" id="modalFiles"></ul>
+</div>
+</div>
+
+<script>
+// ========== 全局状态 ==========
+let vizData = null;       // 完整的可视化数据
+let projectRoot = '';     // 项目根路径
+let NODES = [], EDGES = [], STEPS = [];
+let MODULE_FILES = {};
+let currentStep = -1, isRunning = false, speed = 1800, speedLevel = 1, timer = null;
+
+// ========== 分析流程 ==========
+async function startAnalysis() {
+  const projectPath = document.getElementById('projectPath').value.trim();
+  const provider = document.getElementById('providerSelect').value;
+  const baseUrl = document.getElementById('baseUrlInput').value.trim();
+  const model = document.getElementById('modelInput').value.trim();
+  const apiKey = document.getElementById('apiKeyInput').value.trim();
+
+  if (!projectPath) {
+    showError('请输入项目路径');
+    return;
+  }
+
+  // 保存配置到 localStorage
+  saveConfig();
+
+  hideError();
+  document.getElementById('btnAnalyze').disabled = true;
+  document.getElementById('progressSection').style.display = 'block';
+  document.getElementById('vizSection').style.display = 'none';
+
+  const wsUrl = `ws://${location.host}/ws/analyze`;
+  let ws;
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch(e) {
+    showError('无法连接服务器: ' + e.message);
+    document.getElementById('btnAnalyze').disabled = false;
+    return;
+  }
+
+  ws.onopen = () => {
+    const payload = { project_path: projectPath };
+    if (provider) payload.provider = provider;
+    if (baseUrl) payload.base_url = baseUrl;
+    if (model) payload.model = model;
+    if (apiKey) payload.api_key = apiKey;
+    ws.send(JSON.stringify(payload));
+    addLog('已连接，发送分析请求...');
+  };
+
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === 'progress') {
+      updateProgress(msg.message, msg.percent);
+      addLog(msg.message);
+    } else if (msg.type === 'result') {
+      vizData = msg.data;
+      projectRoot = projectPath.replace(/^~/, '');  // 前端不展开~，由后端处理
+      onAnalysisComplete();
+    } else if (msg.type === 'error') {
+      showError(msg.message);
+      document.getElementById('btnAnalyze').disabled = false;
+    }
+  };
+
+  ws.onerror = () => {
+    showError('WebSocket 连接失败，请确认服务正在运行');
+    document.getElementById('btnAnalyze').disabled = false;
+  };
+
+  ws.onclose = () => {
+    if (!vizData) {
+      document.getElementById('btnAnalyze').disabled = false;
+    }
+  };
+}
+
+function onAnalysisComplete() {
+  document.getElementById('progressSection').style.display = 'none';
+  document.getElementById('vizSection').style.display = 'block';
+  document.getElementById('btnAnalyze').disabled = false;
+
+  MODULE_FILES = vizData.module_files || {};
+  projectRoot = vizData.project_path || projectRoot;
+
+  // 填充场景选择
+  const select = document.getElementById('scenarioSelect');
+  select.innerHTML = '';
+  if (vizData.steps && vizData.steps.length > 0) {
+    vizData.steps.forEach((s, i) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `场景${i+1}：${s.name}`;
+      select.appendChild(opt);
+    });
+  }
+
+  NODES = vizData.nodes || [];
+  EDGES = vizData.edges || [];
+  switchScenario();
+}
+
+// ========== 进度UI ==========
+function updateProgress(message, percent) {
+  document.getElementById('progressTitle').textContent = message;
+  document.getElementById('progressPercent').textContent = percent + '%';
+  document.getElementById('progressFill').style.width = percent + '%';
+}
+
+function addLog(text) {
+  const log = document.getElementById('progressLog');
+  const item = document.createElement('div');
+  item.className = 'log-item';
+  item.textContent = text;
+  log.appendChild(item);
+  log.scrollTop = log.scrollHeight;
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = '❌ ' + msg;
+  el.style.display = 'block';
+}
+function hideError() {
+  document.getElementById('errorMsg').style.display = 'none';
+}
+
+// ========== 可视化渲染 ==========
+function switchScenario() {
+  const idx = parseInt(document.getElementById('scenarioSelect').value) || 0;
+  if (vizData && vizData.steps && vizData.steps[idx]) {
+    STEPS = vizData.steps[idx].steps || [];
+  } else {
+    STEPS = [];
+  }
+  resetAnim();
+  renderSVG();
+}
+
+function renderSVG() {
+  const svg = document.getElementById('svg');
+  const svgH = vizData ? vizData.svgHeight || 560 : 560;
+  const svgW = Math.max(720, (NODES.length > 9 ? 900 : 720));
+  svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+  svg.style.height = svgH + 'px';
+
+  let html = '<defs><marker id="arrow" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><polygon points="0 0,7 2.5,0 5" fill="#3a4a6b"/></marker></defs>';
+
+  // 绘制连线
+  EDGES.forEach(([from, to, type]) => {
+    const a = NODES.find(n => n.id === from);
+    const b = NODES.find(n => n.id === to);
+    if (!a || !b) return;
+    const x1 = a.x + a.w/2, y1 = a.y + a.h/2;
+    const x2 = b.x + b.w/2, y2 = b.y + b.h/2;
+    html += `<path class="edge" id="edge-${from}-${to}" d="${calcPath(x1,y1,x2,y2)}" marker-end="url(#arrow)"/>`;
+  });
+
+  // 绘制节点
+  NODES.forEach(n => {
+    html += `<g class="node" id="node-${n.id}" style="--c:${n.color}" onclick="openModal('${n.id}')">`;
+    html += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="#1e2540" stroke="${n.color}"/>`;
+    html += `<text class="icon" x="${n.x+8}" y="${n.y+29}">${n.icon}</text>`;
+    html += `<text class="label" x="${n.x+28}" y="${n.y+22}">${n.label}</text>`;
+    html += `<text class="status-text" x="${n.x+28}" y="${n.y+36}" id="status-${n.id}">等待中</text>`;
+    html += `</g>`;
+  });
+
+  svg.innerHTML = html;
+}
+
+function calcPath(x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  if (Math.abs(dy) < 20) {
+    return `M${x1},${y1} L${x2},${y2}`;
+  }
+  const mx = (x1+x2)/2, my = (y1+y2)/2;
+  return `M${x1},${y1} Q${mx},${y1} ${mx},${my} Q${mx},${y2} ${x2},${y2}`;
+}
+
+// ========== 动画控制 ==========
+function toggleRun() {
+  if (isRunning) { pause(); } else { play(); }
+}
+
+function play() {
+  isRunning = true;
+  document.getElementById('btnStart').textContent = '⏸ 暂停';
+  document.getElementById('btnStart').classList.add('running');
+  tick();
+}
+
+function pause() {
+  isRunning = false;
+  clearTimeout(timer);
+  document.getElementById('btnStart').textContent = '▶ 继续';
+  document.getElementById('btnStart').classList.remove('running');
+}
+
+function tick() {
+  if (!isRunning) return;
+  stepForward();
+  if (currentStep < STEPS.length - 1) {
+    timer = setTimeout(tick, speed);
+  } else {
+    pause();
+  }
+}
+
+function stepForward() {
+  if (currentStep >= STEPS.length - 1) return;
+  currentStep++;
+  applyStep(STEPS[currentStep]);
+}
+
+function resetAnim() {
+  pause();
+  currentStep = -1;
+  document.getElementById('stepCounter').textContent = '点击「启动」开始动画...';
+  document.getElementById('stepInfo').innerHTML = '<h3>📋 就绪</h3><p>选择场景后点击启动。</p>';
+  // 重置节点样式
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('active','completed'));
+  document.querySelectorAll('.edge').forEach(e => e.classList.remove('active','response','tool','event'));
+  NODES.forEach(n => {
+    const st = document.getElementById('status-' + n.id);
+    if (st) st.textContent = '等待中';
+  });
+}
+
+function applyStep(step) {
+  if (!step) return;
+  // 计数器
+  document.getElementById('stepCounter').textContent = `步骤 ${currentStep+1} / ${STEPS.length}`;
+
+  // 侧边栏
+  const info = document.getElementById('stepInfo');
+  info.innerHTML = `<h3>${step.title || ''}</h3><p>${step.desc || ''}</p>`;
+  if (step.data) {
+    info.innerHTML += `<div class="data-display">${escapeHtml(step.data)}</div>`;
+  }
+
+  // 清除旧激活
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.edge').forEach(e => e.classList.remove('active','response','tool','event'));
+
+  // 标记 completed
+  (step.completed || []).forEach(id => {
+    const el = document.getElementById('node-' + id);
+    if (el) el.classList.add('completed');
+  });
+
+  // 标记 active
+  (step.active || []).forEach(id => {
+    const el = document.getElementById('node-' + id);
+    if (el) { el.classList.remove('completed'); el.classList.add('active'); }
+  });
+
+  // 激活连线
+  (step.edges || []).forEach(([from, to, type]) => {
+    const edgeEl = document.getElementById(`edge-${from}-${to}`);
+    if (edgeEl) {
+      edgeEl.classList.add('active');
+      if (type) edgeEl.classList.add(type);
+    }
+  });
+
+  // 更新状态文本
+  if (step.status) {
+    Object.entries(step.status).forEach(([id, text]) => {
+      const st = document.getElementById('status-' + id);
+      if (st) st.textContent = text;
+    });
+  }
+}
+
+function cycleSpeed() {
+  const speeds = [2400, 1800, 1000, 600];
+  const labels = ['🐢 慢速', '⚡ 正常', '⚡⚡ 快', '🚀 极速'];
+  speedLevel = (speedLevel + 1) % speeds.length;
+  speed = speeds[speedLevel];
+  document.getElementById('btnSpeed').textContent = labels[speedLevel];
+}
+
+function escapeHtml(text) {
+  return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ========== 模块弹窗 ==========
+function openModal(nodeId) {
+  const info = MODULE_FILES[nodeId];
+  if (!info) return;
+  document.getElementById('modalTitle').textContent = info.title || nodeId;
+  document.getElementById('modalDesc').textContent = info.desc || '';
+  const ul = document.getElementById('modalFiles');
+  const files = info.files || [];
+  ul.innerHTML = files.map(f => {
+    const vscodeUrl = `vscode://file/${projectRoot}/${f}`;
+    return `<li><a href="${vscodeUrl}" title="用 VS Code 打开"><span>📄</span><span>${f}</span></a></li>`;
+  }).join('') || '<li style="color:#6b7280;padding:8px">暂无关联文件</li>';
+  document.getElementById('modalOverlay').classList.add('show');
+}
+
+function closeModal(e) {
+  if (e && e.target !== document.getElementById('modalOverlay')) return;
+  document.getElementById('modalOverlay').classList.remove('show');
+}
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeModal(); });
+
+// ========== 配置持久化（localStorage）==========
+const STORAGE_KEY = 'archviz_config';
+
+function saveConfig() {
+  const config = {
+    projectPath: document.getElementById('projectPath').value,
+    provider: document.getElementById('providerSelect').value,
+    baseUrl: document.getElementById('baseUrlInput').value,
+    model: document.getElementById('modelInput').value,
+    apiKey: document.getElementById('apiKeyInput').value,
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+}
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch(e) { return null; }
+}
+
+// ========== 初始化 ==========
+(async function init() {
+  // 优先从 localStorage 恢复上次配置
+  const saved = loadConfig();
+  if (saved) {
+    if (saved.projectPath) document.getElementById('projectPath').value = saved.projectPath;
+    if (saved.provider) document.getElementById('providerSelect').value = saved.provider;
+    if (saved.baseUrl) document.getElementById('baseUrlInput').value = saved.baseUrl;
+    if (saved.model) document.getElementById('modelInput').value = saved.model;
+    if (saved.apiKey) document.getElementById('apiKeyInput').value = saved.apiKey;
+  }
+
+  // 如果 localStorage 没有，尝试从服务端获取预设
+  if (!saved || !saved.projectPath) {
+    try {
+      const resp = await fetch('/api/status');
+      const data = await resp.json();
+      if (data.project_path && !document.getElementById('projectPath').value) {
+        document.getElementById('projectPath').value = data.project_path;
+      }
+    } catch(e) {}
+  }
+})();
+</script>
+</body>
+</html>
