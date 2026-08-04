@@ -9,8 +9,7 @@
 cd ~/arch-visualizer
 pip install -e .
 
-# 使用（需要设置 LLM API Key）
-export ANTHROPIC_API_KEY="your-key"   # 或 OPENAI_API_KEY
+# 使用（先在环境中设置 ANTHROPIC_API_KEY 或 OPENAI_API_KEY）
 python -m arch_visualizer /path/to/your/project
 ```
 
